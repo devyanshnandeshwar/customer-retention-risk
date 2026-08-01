@@ -6,3 +6,5 @@ streamlit
 plotly
 xgboost
 openpyxl
+matplotlib
+joblib
