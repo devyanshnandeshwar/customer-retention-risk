@@ -1,0 +1,53 @@
+Loaded 5,281 customers from customer_features.csv
+
+Train: 4,224 | Test: 1,057  (churn rate — train: 56.6%, test: 56.6%)
+
+▸ Evaluating rule-based baseline …
+  Rule: frequency < 3 orders
+▸ Training Logistic Regression …
+▸ Training XGBoost …
+
+─────────────────────────────────────────────────────────────────────
+Model                      Precision     Recall         F1    ROC-AUC
+─────────────────────────────────────────────────────────────────────
+Rule Baseline                 0.7739     0.6237     0.6907     0.7689
+Logistic Regression           0.7936     0.7074     0.7480     0.8003
+XGBoost                       0.7541     0.7692     0.7616     0.7948
+─────────────────────────────────────────────────────────────────────
+
+── Logistic Regression — Classification Report ──
+              precision    recall  f1-score   support
+
+      Active       0.67      0.76      0.71       459
+     Churned       0.79      0.71      0.75       598
+
+    accuracy                           0.73      1057
+   macro avg       0.73      0.73      0.73      1057
+weighted avg       0.74      0.73      0.73      1057
+
+
+── XGBoost — Classification Report ──
+              precision    recall  f1-score   support
+
+      Active       0.69      0.67      0.68       459
+     Churned       0.75      0.77      0.76       598
+
+    accuracy                           0.73      1057
+   macro avg       0.72      0.72      0.72      1057
+weighted avg       0.73      0.73      0.73      1057
+
+
+── XGBoost Feature Importance (top 10) ──
+  recency_days              0.2627  █████████████
+  frequency                 0.2018  ██████████
+  monetary_total            0.0931  ████
+  n_unique_stockcodes       0.0825  ████
+  monetary_avg_order        0.0727  ███
+  return_rate               0.0678  ███
+  spend_trend               0.0653  ███
+  avg_basket_size           0.0649  ███
+  trend_down                0.0521  ██
+  trend_stable              0.0371  █
+
+✅ Best model: XGBoost (F1=0.7616)
+   Saved → /home/devyansh/projects/customer-retention-risk/models/model.pkl

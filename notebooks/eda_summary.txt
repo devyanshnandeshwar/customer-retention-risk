@@ -1,0 +1,74 @@
+============================================================
+1. BASIC INFO
+============================================================
+Shape: 1,067,371 rows × 8 columns
+
+Column dtypes:
+  Invoice              object
+  StockCode            object
+  Description          object
+  Quantity             int64
+  InvoiceDate          datetime64[us]
+  Price                float64
+  Customer ID          float64
+  Country              str
+
+Missing values (%):
+  Invoice                0.00%  
+  StockCode              0.00%  
+  Description            0.41%  
+  Quantity               0.00%  
+  InvoiceDate            0.00%  
+  Price                  0.00%  
+  Customer ID           22.77%  ███████████
+  Country                0.00%  
+
+
+============================================================
+2. CANCELLATIONS (Invoice starts with 'C')
+============================================================
+  Cancellation rows : 19,494
+  Total rows        : 1,067,371
+  Percentage        : 1.83%
+
+
+============================================================
+3. MISSING CUSTOMER ID
+============================================================
+  Missing rows : 243,007
+  Total rows   : 1,067,371
+  Percentage   : 22.77%
+
+
+============================================================
+4. NEGATIVE QUANTITY ROWS
+============================================================
+  Negative‑quantity rows : 22,950
+  Total rows             : 1,067,371
+  Percentage             : 2.15%
+
+
+============================================================
+5. DAYS BETWEEN PURCHASES (per customer)
+============================================================
+  Total inter‑purchase gaps analysed: 32,560
+
+  Percentile distribution (days):
+    P10 :     3.0 days
+    P25 :     8.0 days
+    P50 :    23.0 days
+    P75 :    58.0 days
+    P90 :   130.0 days
+    P95 :   201.0 days
+    P99 :   364.4 days
+
+  Mean  : 50.3 days
+  Median: 23.0 days
+  Std   : 73.8 days
+  Min   : 1 days
+  Max   : 701 days
+
+  Suggested inactivity thresholds to explore:
+    Conservative (P90) : 130 days
+    Moderate     (P75) : 58 days
+    Aggressive   (P50) : 23 days
