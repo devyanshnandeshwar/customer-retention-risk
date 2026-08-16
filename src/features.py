@@ -22,14 +22,20 @@ Behavioural
   • spend_trend_label     – categorical: 'up', 'down', or 'stable'
 
 Target
-  • churn_label           – 1 if recency_days > inactivity_threshold_days, else 0
+  • churn_label           – 1 if the customer made ZERO purchases in the label
+                            window (snapshot → end of data), else 0
+
+Labelling is out-of-time: every feature above is computed strictly from
+transactions *before* the snapshot date, and the label is read from the
+transactions *after* it.  This avoids the target leakage you get from
+thresholding recency on the full dataset.
 
 Usage:
-    # Default: snapshot = max invoice date, threshold = 90 days
+    # Default: snapshot = 90 days before the last invoice date
     python -m src.features
 
-    # Custom snapshot and threshold
-    python -m src.features --snapshot 2011-12-01 --threshold 60
+    # Custom snapshot (label window = snapshot → end of data)
+    python -m src.features --snapshot 2011-09-09
 
 Outputs:
     data/customer_features.csv
@@ -209,28 +215,6 @@ def build_spend_trend(
     return result
 
 
-def add_churn_label(
-    features: pd.DataFrame, threshold: int
-) -> pd.DataFrame:
-    """
-    Binary churn label.
-
-    churn_label = 1 if recency_days > threshold, else 0.
-
-    The threshold is user-configurable (default 90 days) and should be
-    tuned based on the inter-purchase-gap distribution from the EDA
-    (see notebooks/eda_summary.txt).
-    """
-    features = features.copy()
-    features["churn_label"] = (features["recency_days"] > threshold).astype(int)
-
-    n_churned = features["churn_label"].sum()
-    n_total = len(features)
-    print(f"  ✓ Churn label (threshold={threshold} days): "
-          f"{n_churned:,} churned / {n_total:,} total ({n_churned/n_total*100:.1f}%)")
-    return features
-
-
 # ──────────────────────────────────────────────
 # Orchestrator
 # ──────────────────────────────────────────────
@@ -249,8 +233,6 @@ def build_features(
     label_df = purchases_df[purchases_df["InvoiceDate"] >= snapshot]
     feat_returns = returns_df[returns_df["InvoiceDate"] < snapshot]
 
-    cust = _col(purchases_df, "Customer ID", "CustomerID")
-    
     print(f"Feature window: up to {snapshot.date()} ({len(feat_df):,} purchases)")
     print(f"Label window  : {snapshot.date()} onwards ({len(label_df):,} purchases)")
 

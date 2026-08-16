@@ -1,10 +1,14 @@
-pandas
-numpy
-scikit-learn
-shap
-streamlit
-plotly
-xgboost
-openpyxl
-matplotlib
-joblib
+# Pinned to the versions models/model.pkl was trained and pickled with.
+# joblib pickles of XGBClassifier are not guaranteed to load across
+# xgboost/scikit-learn versions, so unpinned installs can break the
+# deployed app on a redeploy.
+pandas==3.0.5
+numpy==2.4.6
+scikit-learn==1.9.0
+shap==0.52.0
+streamlit==1.60.0
+plotly==6.9.0
+xgboost==3.3.0
+openpyxl==3.1.5
+matplotlib==3.11.1
+joblib==1.5.3

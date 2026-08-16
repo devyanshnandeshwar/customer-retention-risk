@@ -3,7 +3,7 @@ Model Training & Evaluation for Customer Churn Prediction.
 
 Compares three approaches on the same stratified train / test split:
 
-    1. Rule-based baseline  — predicts churn if recency > median recency
+    1. Rule-based baseline  — predicts churn if frequency < median frequency
     2. Logistic Regression  — L2-regularised, with standardised features
     3. XGBoost Classifier   — gradient-boosted trees with scale_pos_weight
 
@@ -93,20 +93,28 @@ def load_and_prepare(path: Path) -> tuple[pd.DataFrame, pd.Series]:
 # ──────────────────────────────────────────────
 # Models
 # ──────────────────────────────────────────────
-def rule_baseline(X: pd.DataFrame, y: pd.Series) -> dict:
+def rule_baseline(
+    X_train: pd.DataFrame, X_test: pd.DataFrame, y_test: pd.Series
+) -> dict:
     """
     Rule-based baseline: predict churn = 1 if frequency < median.
 
     Simple business heuristic — customers who purchase infrequently are
     more likely to have churned.  Any ML model should beat this.
-    """
-    median_freq = X["frequency"].median()
-    y_pred = (X["frequency"] < median_freq).astype(int)
-    # Crude probability proxy: lower frequency → higher risk
-    max_freq = X["frequency"].max()
-    y_prob = 1 - (X["frequency"] / max_freq) if max_freq > 0 else X["frequency"] * 0
 
-    metrics = _score(y, y_pred, y_prob)
+    The median and max are taken from the TRAINING split so the baseline is
+    held to the same standard as the models: no test-set information is used
+    to set its threshold.
+    """
+    median_freq = X_train["frequency"].median()
+    y_pred = (X_test["frequency"] < median_freq).astype(int)
+    # Crude probability proxy: lower frequency → higher risk
+    max_freq = X_train["frequency"].max()
+    y_prob = (
+        1 - (X_test["frequency"] / max_freq) if max_freq > 0 else X_test["frequency"] * 0
+    )
+
+    metrics = _score(y_test, y_pred, y_prob)
     metrics["description"] = f"frequency < {median_freq:.0f} orders"
     return metrics
 
@@ -162,7 +170,6 @@ def train_xgboost(
         scale_pos_weight=scale_pos,
         eval_metric="logloss",
         random_state=42,
-        use_label_encoder=False,
     )
     model.fit(X_train, y_train, verbose=False)
 
@@ -268,7 +275,7 @@ def main() -> None:
 
     # 1. Rule-based baseline ────────────────────
     print("▸ Evaluating rule-based baseline …")
-    results["Rule Baseline"] = rule_baseline(X_test, y_test)
+    results["Rule Baseline"] = rule_baseline(X_train, X_test, y_test)
     print(f"  Rule: {results['Rule Baseline'].get('description', '')}")
 
     # 2. Logistic Regression ────────────────────

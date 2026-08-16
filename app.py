@@ -167,17 +167,44 @@ def load_features(path: str):
 
 
 @st.cache_data(show_spinner="Computing SHAP values …")
-def cached_shap(_model, X_json: str, columns: list):
-    """Wrapper that accepts serialisable args for Streamlit caching."""
-    X = pd.read_json(X_json)
-    X.columns = columns
-    model = _load_model(MODEL_PATH)
-    return compute_shap(model, X)
+def cached_shap(_model, X: pd.DataFrame):
+    """
+    SHAP values for the whole feature matrix, cached on X's contents.
+
+    `_model` is underscore-prefixed so Streamlit skips hashing it; the cache
+    key is the feature matrix itself, which is what actually varies between
+    the default dataset and an upload.
+    """
+    return compute_shap(_model, X)
 
 
 # ──────────────────────────────────────────────
 # Helpers
 # ──────────────────────────────────────────────
+def _cust_col(df: pd.DataFrame) -> str:
+    return "Customer ID" if "Customer ID" in df.columns else "CustomerID"
+
+
+def align_to_model(X: pd.DataFrame, model) -> pd.DataFrame:
+    """
+    Reorder / pad X to exactly the feature set the model was trained on.
+
+    One-hot encoding only emits categories present in the data, so a subset
+    of customers (or an uploaded file) can be missing `trend_*` columns
+    entirely.  Absent columns are filled with 0 — the correct value for a
+    one-hot indicator — and extra columns are dropped.
+    """
+    expected = getattr(model, "feature_names_in_", None)
+    if expected is None:
+        expected = getattr(_get_raw_model(model), "feature_names_in_", None)
+    if expected is None:
+        return X
+
+    aligned = X.reindex(columns=list(expected), fill_value=0)
+    aligned.index = X.index
+    return aligned
+
+
 def risk_tier(prob: float) -> str:
     if prob >= 0.7:
         return "High"
@@ -251,7 +278,6 @@ def main():
     # ── Load data & model ──
     model = load_model()
     X_default, full_df_default = load_features(str(FEATURES_PATH))
-    cust_col = "Customer ID" if "Customer ID" in full_df_default.columns else "CustomerID"
 
     # ── Sidebar ──
     with st.sidebar:
@@ -269,6 +295,8 @@ def main():
             try:
                 custom_df = pd.read_csv(uploaded)
                 X, full_df = _load_and_prepare_from_df(custom_df)
+                # Fail here, in the guarded block, rather than inside predict()
+                X = align_to_model(X, model)
                 st.success(f"Loaded {len(X):,} customers from upload")
                 data_source = "upload"
             except Exception as e:
@@ -278,6 +306,9 @@ def main():
         else:
             X, full_df = X_default, full_df_default
             data_source = "default"
+
+        X = align_to_model(X, model)
+        cust_col = _cust_col(full_df)
 
         st.markdown("---")
 
@@ -300,8 +331,9 @@ def main():
     full_df["risk_score"] = probs
     full_df["risk_tier"] = [risk_tier(p) for p in probs]
 
-    # ── Compute SHAP ──
-    shap_values = compute_shap(model, X)
+    # ── Compute SHAP (cached: recomputing on every widget rerun is the
+    #    dashboard's main latency source) ──
+    shap_values = cached_shap(model, X)
 
     # ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
     #  HEADER
@@ -349,7 +381,7 @@ def main():
             showlegend=False,
             yaxis_title="Customers",
         )
-        st.plotly_chart(fig_hist, use_container_width=True)
+        st.plotly_chart(fig_hist, width="stretch")
 
     with chart_col2:
         st.markdown("#### Risk Tier Breakdown")
@@ -375,7 +407,7 @@ def main():
                 x=0.5, y=0.5, font=dict(size=24, color="#ff416c"), showarrow=False,
             )],
         )
-        st.plotly_chart(fig_pie, use_container_width=True)
+        st.plotly_chart(fig_pie, width="stretch")
 
     st.markdown("---")
 
@@ -429,7 +461,7 @@ def main():
             margin=dict(l=30, r=30, t=30, b=10),
             font=dict(family="Inter", color="#c0c0e0"),
         )
-        st.plotly_chart(fig_gauge, use_container_width=True)
+        st.plotly_chart(fig_gauge, width="stretch")
 
     st.markdown("")
 
@@ -497,7 +529,7 @@ def main():
     # ── SHAP waterfall chart ──
     st.markdown("#### 📊 SHAP Impact Chart")
     fig_shap = build_shap_waterfall_fig(shap_values, idx, feature_names)
-    st.plotly_chart(fig_shap, use_container_width=True)
+    st.plotly_chart(fig_shap, width="stretch")
 
     st.markdown("---")
 
@@ -533,7 +565,7 @@ def main():
 
     st.dataframe(
         filtered,
-        use_container_width=True,
+        width="stretch",
         height=400,
         column_config={
             "risk_score": st.column_config.ProgressColumn(
@@ -546,16 +578,31 @@ def main():
 
 
 def _load_and_prepare_from_df(df: pd.DataFrame):
-    """Prepare X, full_df from an uploaded dataframe (same logic as file-based)."""
-    trend_dummies = pd.get_dummies(
-        df["spend_trend_label"], prefix="trend", dtype=int
-    )
-    available_numeric = [c for c in NUMERIC_FEATURES if c in df.columns]
-    X = pd.concat([df[available_numeric], trend_dummies], axis=1)
-    X = X.replace([np.inf, -np.inf], np.nan).fillna(0)
+    """
+    Prepare X, full_df from an uploaded dataframe (same logic as file-based).
 
-    cust_col = "Customer ID" if "Customer ID" in df.columns else "CustomerID"
-    X.index = df[cust_col].values
+    Raises ValueError with an actionable message if the upload is missing
+    columns the model needs, so the caller can surface it instead of failing
+    later inside predict().
+    """
+    if "Customer ID" not in df.columns and "CustomerID" not in df.columns:
+        raise ValueError("CSV must contain a 'Customer ID' (or 'CustomerID') column.")
+
+    missing = [c for c in NUMERIC_FEATURES if c not in df.columns]
+    if missing:
+        raise ValueError(f"CSV is missing required column(s): {', '.join(missing)}")
+
+    if "spend_trend_label" in df.columns:
+        trend_dummies = pd.get_dummies(
+            df["spend_trend_label"], prefix="trend", dtype=int
+        )
+        X = pd.concat([df[NUMERIC_FEATURES], trend_dummies], axis=1)
+    else:
+        # No trend label supplied — align_to_model fills the trend_* dummies with 0.
+        X = df[NUMERIC_FEATURES].copy()
+
+    X = X.replace([np.inf, -np.inf], np.nan).fillna(0)
+    X.index = df[_cust_col(df)].values
 
     return X, df
 
